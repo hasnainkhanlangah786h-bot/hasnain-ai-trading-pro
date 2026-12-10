@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Quotex اور IQ Option کے لیے تعلیمی AI طرز کا تکنیکی تجزیہ">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>Hasnain AI Trading Pro</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--line:#26354c;--txt:#edf3fb;--muted:#9aabc2;--green:#2bd49a;--red:#ff6878;--gold:#f3c969}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#101d32,#080e19 65%);color:var(--txt);font-family:system-ui,"Noto Nastaliq Urdu","Noto Naskh Arabic",sans-serif;min-height:100vh}
+    main{max-width:760px;margin:auto;padding:20px 15px 42px}.top{display:flex;align-items:center;gap:12px;margin:8px 0 18px}.logo{width:48px;height:48px;border-radius:15px;background:#1b3150;display:grid;place-items:center;font-size:25px}
+    h1{font-size:22px;margin:0} .sub{color:var(--muted);font-size:13px;margin-top:3px}
+    .notice{background:#332b18;border:1px solid #67552b;color:#f5df9f;padding:12px 14px;border-radius:13px;font-size:13px;line-height:1.8;margin:14px 0}
+    .card{background:rgba(18,29,48,.94);border:1px solid var(--line);border-radius:17px;padding:16px;margin:13px 0;box-shadow:0 12px 30px #0002}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field label{display:block;color:var(--muted);font-size:13px;margin-bottom:7px}
+    select,input[type=file],button{width:100%;border:1px solid var(--line);border-radius:11px;padding:12px;background:#0d1728;color:var(--txt);font:inherit}
+    button{background:#176c59;border:0;font-weight:700;margin-top:12px;cursor:pointer}button:active{transform:scale(.99)}
+    .signal{font-size:35px;font-weight:800;text-align:center;padding:12px;border-radius:13px;background:#0c1727;margin:10px 0}
+    .buy{color:var(--green)}.sell{color:var(--red)}.wait{color:var(--gold)}
+    .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.metric{background:#0d1728;padding:12px;border-radius:12px}.metric small{display:block;color:var(--muted);font-size:12px}.metric b{font-size:18px;display:block;margin-top:4px;direction:ltr;text-align:right}
+    ul{padding-right:22px;line-height:2;margin-bottom:0}.muted{color:var(--muted);font-size:13px;line-height:1.8}
+    .footer{text-align:center;color:var(--muted);font-size:12px;margin-top:24px}
+    @media(max-width:430px){.row{grid-template-columns:1fr}main{padding:15px 12px 34px}}
+  </style>
+</head>
+<body>
+<main>
+  <header class="top"><div class="logo">📈</div><div><h1>Hasnain AI Trading Pro</h1><div class="sub">موبائل ٹریڈنگ تجزیہ • Quotex / IQ Option</div></div></header>
+  <div class="notice">اہم: یہ تعلیمی تجزیاتی ٹول ہے، مالی مشورہ یا منافع کی ضمانت نہیں۔ یہ خودکار ٹریڈ نہیں لگاتا۔ CSV کا تجزیہ اسی وقت ہوگا جب آپ مارکیٹ ڈیٹا اپ لوڈ کریں گے۔</div>
+
+  <section class="card">
+    <h3 style="margin-top:0">تجزیہ شروع کریں</h3>
+    <div class="row">
+      <div class="field"><label for="platform">پلیٹ فارم</label><select id="platform"><option>Quotex</option><option>IQ Option</option></select></div>
+      <div class="field"><label for="tf">ٹائم فریم</label><select id="tf"><option>1m</option><option selected>5m</option><option>15m</option><option>1h</option><option>4h</option></select></div>
+    </div>
+    <div class="field" style="margin-top:12px"><label for="csv">OHLC CSV فائل اپ لوڈ کریں</label><input id="csv" type="file" accept=".csv,text/csv"></div>
+    <p class="muted">CSV میں لازمی کالم: open, high, low, close۔ اختیاری: timestamp, volume۔ کم از کم 60 کینڈلز۔</p>
+    <button id="analyze">مارکیٹ کا تجزیہ کریں</button>
+    <div id="error" class="muted" role="status"></div>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <h3 style="margin-top:0">تجزیاتی نتیجہ</h3>
+    <div id="signal" class="signal wait">WAIT</div>
+    <div class="metrics">
+      <div class="metric"><small>آخری قیمت</small><b id="price">—</b></div>
+      <div class="metric"><small>RSI (14)</small><b id="rsi">—</b></div>
+      <div class="metric"><small>Bullish Score</small><b id="bull">—</b></div>
+      <div class="metric"><small>Bearish Score</small><b id="bear">—</b></div>
+      <div class="metric"><small>ممکنہ سپورٹ</small><b id="support">—</b></div>
+      <div class="metric"><small>ممکنہ ریزسٹنس</small><b id="resistance">—</b></div>
+    </div>
+    <h4>تجزیے کی وجوہات</h4><ul id="reasons"></ul>
+    <p class="muted" id="explain"></p>
+  </section>
+
+  <section class="card">
+    <h3 style="margin-top:0">اس ورژن کی حدود</h3>
+    <ul class="muted">
+      <li>یہ V1 CSV فائل سے تجزیہ کرتا ہے؛ براہِ راست بروکر ڈیٹا فیڈ شامل نہیں۔</li>
+      <li>Liquidity sweep ایک سادہ تکنیکی اندازہ ہے، مکمل SMC یا ادارہ جاتی آرڈر فلو نہیں۔</li>
+      <li>Score صرف اشاروں کی گنتی ہے، کامیابی کا فیصد یا حقیقی probability نہیں۔</li>
+      <li>پہلے تاریخی ڈیٹا اور Demo پر جانچیں؛ OTC اور عام مارکیٹ ڈیٹا کو آپس میں نہ ملائیں۔</li>
+    </ul>
+  </section>
+  <div class="footer">Hasnain AI Trading Pro • V1 • موبائل اور ڈیسک ٹاپ کے لیے</div>
+</main>
+<script src="app.js"></script>
+<script>
+if ("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+</script>
+</body></html>
