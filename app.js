@@ -1,4 +1,4 @@
-
+alert("JavaScript Loaded");
 const $ = id => document.getElementById(id);
 
 function parseCSV(text) {
