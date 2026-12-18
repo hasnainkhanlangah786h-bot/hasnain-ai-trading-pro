@@ -1,19 +1,27 @@
-alert("JavaScript Loaded");
+
+"use strict";
+
 const $ = id => document.getElementById(id);
 
 function parseCSV(text) {
   const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 61) throw new Error("کم از کم 60 کینڈلز درکار ہیں۔");
+  if (lines.length < 61)
+    throw new Error("کم از کم 60 کینڈلز درکار ہیں۔");
 
-  const headers = lines[0].replace(/^\uFEFF/, "").split(",").map(x => x.trim().toLowerCase());
+  const headers = lines[0]
+    .replace(/^\uFEFF/, "")
+    .split(",")
+    .map(x => x.trim().toLowerCase());
+
   const idx = {};
   headers.forEach((h, i) => idx[h] = i);
 
   for (const k of ["open", "high", "low", "close"]) {
-    if (idx[k] === undefined) throw new Error(`CSV میں ${k} کالم موجود نہیں۔`);
+    if (idx[k] === undefined)
+      throw new Error(`CSV میں ${k} کالم موجود نہیں۔`);
   }
 
-  const rows = lines.slice(1).map(line => {
+  const rows = lines.slice(1).filter(x => x.trim()).map(line => {
     const a = line.split(",");
     return {
       open: Number(a[idx.open]),
@@ -23,11 +31,14 @@ function parseCSV(text) {
     };
   }).filter(r =>
     [r.open, r.high, r.low, r.close].every(Number.isFinite) &&
-    r.high >= Math.max(r.open, r.close) &&
-    r.low <= Math.min(r.open, r.close)
+    r.open > 0 && r.high > 0 && r.low > 0 && r.close > 0 &&
+    r.high >= Math.max(r.open, r.close, r.low) &&
+    r.low <= Math.min(r.open, r.close, r.high)
   );
 
-  if (rows.length < 60) throw new Error("60 سے کم درست OHLC rows ملیں۔");
+  if (rows.length < 60)
+    throw new Error("60 سے کم درست OHLC کینڈلز ملیں۔");
+
   return rows;
 }
 
@@ -69,52 +80,66 @@ function rsi(values, period = 14) {
   return 100 - 100 / (1 + ag / al);
 }
 
-function avgRange(rows, count = 14) {
-  const a = rows.slice(-count);
-  return a.reduce((s, r) => s + (r.high - r.low), 0) / a.length;
+function atr(rows, period = 14) {
+  const ranges = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const previous = rows[i - 1].close;
+
+    ranges.push(Math.max(
+      r.high - r.low,
+      Math.abs(r.high - previous),
+      Math.abs(r.low - previous)
+    ));
+  }
+
+  const recent = ranges.slice(-period);
+  return recent.reduce((a, b) => a + b, 0) / recent.length;
 }
 
 function analyze(rows) {
   const closes = rows.map(r => r.close);
   const n = rows.length;
+
   const last = rows[n - 1];
   const prev = rows[n - 2];
 
   const e9 = ema(closes, 9);
   const e21 = ema(closes, 21);
   const e50 = ema(closes, 50);
+
   const rv = rsi(closes);
+  const volatility = atr(rows);
 
-  const recent = rows.slice(-21, -1);
-  const prevHigh = Math.max(...recent.map(r => r.high));
-  const prevLow = Math.min(...recent.map(r => r.low));
+  let bull = 0;
+  let bear = 0;
 
-  const range = avgRange(rows);
-  const body = Math.abs(last.close - last.open);
-  const upper = last.high - Math.max(last.open, last.close);
-  const lower = Math.min(last.open, last.close) - last.low;
+  const br = [];
+  const sr = [];
+  const neutral = [];
 
-  let bull = 0, bear = 0;
-  const br = [], sr = [], neutral = [];
-
+  // 1. EMA trend confirmation
   if (e9[n-1] > e21[n-1] && e21[n-1] > e50[n-1]) {
     bull += 2;
-    br.push("EMA 9، 21، 50 اوپر کے رجحان کی تائید کرتے ہیں۔");
+    br.push("EMA 9، 21، 50 مضبوط Bullish Trend دکھا رہے ہیں۔");
   } else if (e9[n-1] < e21[n-1] && e21[n-1] < e50[n-1]) {
     bear += 2;
-    sr.push("EMA 9، 21، 50 نیچے کے رجحان کی تائید کرتے ہیں۔");
+    sr.push("EMA 9، 21، 50 مضبوط Bearish Trend دکھا رہے ہیں۔");
   } else {
-    neutral.push("EMA ترتیب واضح ٹرینڈ نہیں دکھا رہی۔");
+    neutral.push("EMA ترتیب مکمل طور پر واضح نہیں۔");
   }
 
+  // 2. Price position
   if (last.close > e21[n-1]) {
     bull++;
-    br.push("آخری قیمت EMA21 سے اوپر ہے۔");
+    br.push("قیمت EMA 21 سے اوپر ہے۔");
   } else if (last.close < e21[n-1]) {
     bear++;
-    sr.push("آخری قیمت EMA21 سے نیچے ہے۔");
+    sr.push("قیمت EMA 21 سے نیچے ہے۔");
   }
 
+  // 3. RSI momentum
   if (rv > 50 && rv < 70) {
     bull++;
     br.push(`RSI ${rv.toFixed(1)} مثبت مومینٹم دکھاتا ہے۔`);
@@ -122,115 +147,186 @@ function analyze(rows) {
     bear++;
     sr.push(`RSI ${rv.toFixed(1)} منفی مومینٹم دکھاتا ہے۔`);
   } else if (rv >= 70) {
-    neutral.push("RSI ممکنہ Overbought حالت دکھاتا ہے۔");
+    neutral.push("RSI Overbought زون میں ہے۔");
   } else if (rv <= 30) {
-    neutral.push("RSI ممکنہ Oversold حالت دکھاتا ہے۔");
+    neutral.push("RSI Oversold زون میں ہے۔");
+  } else {
+    neutral.push("RSI واضح سمت کی تصدیق نہیں کر رہا۔");
   }
 
+  // 4. Recent market structure
+  const recent = rows.slice(-21, -1);
+
+  const prevHigh = Math.max(...recent.map(r => r.high));
+  const prevLow = Math.min(...recent.map(r => r.low));
+
+  // 5. Liquidity sweep
   if (last.low < prevLow && last.close > prevLow) {
     bull += 2;
-    br.push("ممکنہ Bullish Liquidity Sweep۔");
+    br.push("ممکنہ Bullish Liquidity Sweep ملا ہے۔");
   }
 
   if (last.high > prevHigh && last.close < prevHigh) {
     bear += 2;
-    sr.push("ممکنہ Bearish Liquidity Sweep۔");
+    sr.push("ممکنہ Bearish Liquidity Sweep ملا ہے۔");
   }
 
+  // 6. Breakout confirmation
   if (last.close > prevHigh) {
     bull++;
-    br.push("قیمت نے حالیہ 20 کینڈلز کی High کے اوپر Close کیا۔");
+    br.push("قیمت نے گزشتہ 20 کینڈلز کی High توڑی ہے۔");
   }
 
   if (last.close < prevLow) {
     bear++;
-    sr.push("قیمت نے حالیہ 20 کینڈلز کی Low کے نیچے Close کیا۔");
+    sr.push("قیمت نے گزشتہ 20 کینڈلز کی Low توڑی ہے۔");
   }
 
-  if (last.close > last.open && lower > body * 1.5 && lower > range * 0.25) {
+  // 7. Candle rejection
+  const body = Math.abs(last.close - last.open);
+  const upper = last.high - Math.max(last.open, last.close);
+  const lower = Math.min(last.open, last.close) - last.low;
+
+  if (
+    last.close > last.open &&
+    lower > body * 1.5 &&
+    lower > volatility * 0.25
+  ) {
     bull++;
-    br.push("لمبی نچلی Wick ممکنہ Buying Rejection دکھاتی ہے۔");
+    br.push("Bullish Candle Rejection موجود ہے۔");
   }
 
-  if (last.close < last.open && upper > body * 1.5 && upper > range * 0.25) {
+  if (
+    last.close < last.open &&
+    upper > body * 1.5 &&
+    upper > volatility * 0.25
+  ) {
     bear++;
-    sr.push("لمبی اوپری Wick ممکنہ Selling Rejection دکھاتی ہے۔");
+    sr.push("Bearish Candle Rejection موجود ہے۔");
   }
 
-  if (last.close > prev.high && prev.close < prev.open) {
+  // 8. Engulfing confirmation
+  if (
+    last.close > last.open &&
+    prev.close < prev.open &&
+    last.open <= prev.close &&
+    last.close >= prev.open
+  ) {
     bull++;
-    br.push("ممکنہ Bullish Break۔");
+    br.push("Bullish Engulfing Candle ملی ہے۔");
   }
 
-  if (last.close < prev.low && prev.close > prev.open) {
+  if (
+    last.close < last.open &&
+    prev.close > prev.open &&
+    last.open >= prev.close &&
+    last.close <= prev.open
+  ) {
     bear++;
-    sr.push("ممکنہ Bearish Break۔");
+    sr.push("Bearish Engulfing Candle ملی ہے۔");
   }
 
-  const support = Math.min(...rows.slice(-50).map(r => r.low));
-  const resistance = Math.max(...rows.slice(-50).map(r => r.high));
+  // Support and Resistance
+  const swing = rows.slice(-50);
+
+  const support = Math.min(...swing.map(r => r.low));
+  const resistance = Math.max(...swing.map(r => r.high));
+
+  // Technical confidence, NOT win probability
+  const maxScore = 9;
+  const directionScore = Math.max(bull, bear);
+
+  const confidence = Math.min(
+    95,
+    Math.round(directionScore / maxScore * 100)
+  );
 
   let signal = "WAIT";
-  let reasons = ["اشاروں میں واضح اتفاق نہیں؛ انتظار بہتر ہے۔"];
+  let reasons = ["تصدیق مکمل نہیں؛ بہتر موقع کا انتظار کریں۔"];
 
-  if (bull >= 4 && bull >= bear + 2) {
+  // Signal filter
+  if (
+    bull >= 5 &&
+    bull >= bear + 2 &&
+    confidence >= 55
+  ) {
     signal = "BUY";
     reasons = br;
-  } else if (bear >= 4 && bear >= bull + 2) {
+  } else if (
+    bear >= 5 &&
+    bear >= bull + 2 &&
+    confidence >= 55
+  ) {
     signal = "SELL";
     reasons = sr;
   }
 
-  // Technical score is NOT a win probability.
-  const maxScore = 9;
-  const directionScore = Math.max(bull, bear);
-  const confidence = Math.min(95, Math.round(directionScore / maxScore * 100));
-
   let strength = "Low";
+
   if (confidence >= 75) strength = "High";
-  else if (confidence >= 50) strength = "Medium";
+  else if (confidence >= 55) strength = "Medium";
 
   if (signal === "WAIT") {
-    neutral.push("BUY یا SELL کے لیے مطلوبہ تصدیق مکمل نہیں ہوئی۔");
+    neutral.push("مضبوط BUY یا SELL سگنل موجود نہیں۔");
   }
 
-  const atr = range;
-  const stop = signal === "BUY"
-    ? last.close - 1.5 * atr
-    : signal === "SELL"
-    ? last.close + 1.5 * atr
-    : null;
+  // Risk calculation
+  let stop = null;
+  let target = null;
 
-  const target = signal === "BUY"
-    ? last.close + 2 * atr
-    : signal === "SELL"
-    ? last.close - 2 * atr
-    : null;
+  if (signal === "BUY") {
+    stop = last.close - 1.5 * volatility;
+    target = last.close + 2 * volatility;
+  }
+
+  if (signal === "SELL") {
+    stop = last.close + 1.5 * volatility;
+    target = last.close - 2 * volatility;
+  }
 
   return {
-    signal, bull, bear, rv, last,
-    e9: e9[n-1], e21: e21[n-1], e50: e50[n-1],
-    support, resistance, reasons, neutral,
-    confidence, strength, stop, target
+    signal,
+    bull,
+    bear,
+    rv,
+    last,
+    e9: e9[n-1],
+    e21: e21[n-1],
+    e50: e50[n-1],
+    support,
+    resistance,
+    reasons,
+    neutral,
+    confidence,
+    strength,
+    stop,
+    target
   };
 }
 
+// MAIN ANALYSIS BUTTON
 $("analyze").addEventListener("click", async () => {
   $("error").textContent = "";
+  $("result").hidden = true;
+
   const file = $("csv").files[0];
 
   if (!file) {
-    $("error").textContent = "براہِ کرم پہلے CSV فائل منتخب کریں۔";
+    $("error").textContent =
+      "براہ کرم پہلے CSV فائل منتخب کریں۔";
     return;
   }
 
   try {
     const rows = parseCSV(await file.text());
     const a = analyze(rows);
-    const fmt = x => x === null ? "—" : Number(x).toPrecision(7);
+
+    const fmt = x =>
+      x === null ? "—" : Number(x).toPrecision(7);
 
     $("signal").textContent = a.signal;
-    $("signal").className = "signal " + a.signal.toLowerCase();
+    $("signal").className =
+      "signal " + a.signal.toLowerCase();
 
     $("confidence").textContent = a.confidence + "%";
     $("strength").textContent = a.strength;
@@ -247,6 +343,7 @@ $("analyze").addEventListener("click", async () => {
 
     $("support").textContent = fmt(a.support);
     $("resistance").textContent = fmt(a.resistance);
+
     $("stop").textContent = fmt(a.stop);
     $("target").textContent = fmt(a.target);
 
@@ -267,12 +364,19 @@ $("analyze").addEventListener("click", async () => {
     );
 
     $("explain").textContent =
-      `پلیٹ فارم: ${$("platform").value} • ٹائم فریم: ${$("tf").value} • Confidence صرف تکنیکی اسکور ہے، کامیابی کا فیصد یا حقیقی probability نہیں۔`;
+      `پلیٹ فارم: ${$("platform").value} • ` +
+      `ٹائم فریم: ${$("tf").value} • ` +
+      "V3 Technical Score حقیقی کامیابی یا جیت کا امکان نہیں۔";
 
     $("result").hidden = false;
-    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+
+    $("result").scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
 
   } catch (e) {
-    $("error").textContent = e.message;
+    $("error").textContent =
+      e.message || "تجزیے میں مسئلہ پیش آیا۔";
   }
 });
