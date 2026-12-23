@@ -1,6 +1,7 @@
 "use strict";
 
-// HASNAIN AI TRADING PRO V4
+// HASNAIN AI TRADING PRO V10
+// Multi-timeframe consensus edition. No win-rate guarantee.
 // Educational technical analysis only. Confidence is a technical score,
 // not the probability of a profitable trade.
 
@@ -369,6 +370,33 @@ if (analyzeButton) {
       const higherTimeframe = { "1m": "5m", "5m": "15m", "15m": "1h", "1h": "4h", "4h": "4h" }[timeframe] || "5m";
       const higherRows = aggregateCandles(rawRows, higherTimeframe);
       const a = analyze(selectedRows, higherRows);
+
+      // V10: independently calculate 1m, 5m and 15m signals from
+      // the same uploaded historical series. These are related timeframes,
+      // not independent market feeds.
+      const mtfRows = {
+        "1m": aggregateCandles(rawRows, "1m"),
+        "5m": aggregateCandles(rawRows, "5m"),
+        "15m": aggregateCandles(rawRows, "15m")
+      };
+      const mtfSignals = {};
+      for (const tf of ["1m", "5m", "15m"]) {
+        mtfSignals[tf] = mtfRows[tf].length >= 60
+          ? analyze(mtfRows[tf], []).signal
+          : "نامکمل";
+      }
+      const allAgree = ["1m", "5m", "15m"].every(tf => mtfSignals[tf] === a.signal)
+        && a.signal !== "WAIT";
+      const originalSignal = a.signal;
+      if (!allAgree) {
+        a.signal = "WAIT";
+        a.stop = null;
+        a.target = null;
+        a.reasons = ["1m، 5m اور 15m تینوں کی ایک جیسی تصدیق نہیں ملی؛ محفوظ نتیجہ WAIT ہے."];
+        a.neutral.push(`Multi-Timeframe: 1m ${mtfSignals["1m"]} | 5m ${mtfSignals["5m"]} | 15m ${mtfSignals["15m"]}`);
+      } else {
+        a.reasons.push("1m، 5m اور 15m تینوں ٹائم فریم ایک ہی سمت کی تصدیق کر رہے ہیں۔");
+      }
       const bt = backtest(selectedRows);
 
       if ($("signal")) {
@@ -390,13 +418,16 @@ if (analyzeButton) {
       renderList("checks", [
         `منتخب ٹائم فریم: ${timeframe}`,
         `Higher Timeframe: ${higherTimeframe} (${a.higherTrend})`,
+        `V10 Multi-Timeframe: 1m ${mtfSignals["1m"]} | 5m ${mtfSignals["5m"]} | 15m ${mtfSignals["15m"]}`,
+        `اصل منتخب ٹائم فریم سگنل: ${originalSignal}`,
+        `تینوں ٹائم فریم متفق: ${allAgree ? "ہاں" : "نہیں"}`,
         `اصل درست کینڈلز: ${stats.sourceRows || rawRows.length}`,
         `Duplicate صاف کیے: ${stats.duplicatesRemoved || 0}`,
         `ایک منٹ سے بڑے وقفے: ${stats.gapsOverOneMinute || 0}`,
         `تجزیہ کینڈلز: ${selectedRows.length}`,
         backtestText,
         ...a.neutral,
-        "Confidence تکنیکی اسکور ہے، منافع یا جیت کا امکان نہیں۔",
+        "Confidence تکنیکی اسکور ہے، منافع یا جیت کا امکان نہیں؛ 95% درستگی کی ضمانت نہیں۔",
         "Backtest اگلی کینڈل کی سمت دیکھتا ہے؛ یہ بروکر کی expiry، spread یا execution شامل نہیں کرتا۔"
       ]);
       if ($("explain")) {
