@@ -1,5 +1,4 @@
-
-const CACHE = "hasnain-ai-trading-v3";
+const CACHE = "hasnain-ai-trading-v10";
 
 const FILES = [
   "./",
